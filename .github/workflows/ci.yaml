@@ -1,10 +1,11 @@
 
-name: Build and Deploy to DEV
+name: Build and Deploy train-ticket-reservation
 
 on:
   push:
     branches:
       - main
+
   workflow_dispatch:
 
 jobs:
@@ -12,50 +13,59 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout Code
-        uses: actions/checkout@v5
 
-      - name: Setup Java
-        uses: actions/setup-java@v5
+      # 1. Checkout source code
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # 2. Setup Java 17
+      - name: Set up Java
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
           cache: maven
 
-      - name: Build Maven Project
+      # 3. Build and test
+      - name: Build & Test with Maven
         run: mvn clean verify
 
-      - name: Upload WAR
+      # 4. Upload WAR artifact
+      - name: Upload WAR artifact
         uses: actions/upload-artifact@v4
         with:
           name: war-file
           path: target/*.war
-          if-no-files-found: error
+
 
   deploy:
     needs: build
     runs-on: ubuntu-latest
-    environment: DEV
 
     steps:
-      - name: Download WAR
+
+      # 5. Download WAR artifact
+      - name: Download WAR artifact
         uses: actions/download-artifact@v4
         with:
           name: war-file
 
-      - name: Deploy to DEV Tomcat
+      # 6. Deploy WAR to Tomcat
+      - name: Deploy to Tomcat
         env:
-          URL: ${{ secrets.TOMCAT_URL_DEV }}
-          USER: ${{ secrets.TOMCAT_USER_DEV }}
-          PASS: ${{ secrets.TOMCAT_PASS_DEV }}
+          URL: ${{ secrets.TOMCAT_URL }}
+          USER: ${{ secrets.TOMCAT_USER }}
+          PASS: ${{ secrets.TOMCAT_PASS }}
+
         run: |
-          WAR_FILE=$(find . -name "*.war" -type f | head -n 1)
 
-          test -n "$WAR_FILE" || exit 1
+          WAR_FILE=$(ls *.war | head -n 1)
 
-          echo "Deploying to DEV"
+          echo "Deploying $WAR_FILE to Tomcat"
 
-          curl --show-error --fail-with-body \
-            -u "$USER:$PASS" \
+          curl -u "$USER:$PASS" \
+            --fail \
             -T "$WAR_FILE" \
-            "$URL/manager/text/deploy?path=/train-ticket-reservation&update=true"
+            "$URL/deploy?path=/train-ticket-reservation&update=true"
+
+          echo "Deployment successful!"
